@@ -1,0 +1,10 @@
+{
+  "name": "project-ovation-api-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal API gateway for ProjectOvation local development.",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}
