@@ -1,0 +1,9 @@
+# Testing Coverage Map
+
+| Framework Layer | Initial                                                                                | Increment 1                                                                         | Increment 2                                                                     |
+| --------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Domain          | Establish core Ubiquitous Language: Product, Sprint, Backlog Item, Team Member, Tenant | Add: Task, Estimated Hours, Remaining Hours                                         | Add: Release, Release History                                                   |
+| Architecture    | Define Bounded Context boundary; component structure; Tenant isolation contract        | Task as child entity within Backlog Item Aggregate — boundary decision              | Release as new Aggregate or child of Product — boundary decision                |
+| Process         | Stories for R1–R8                                                                      | Stories for I1-R1–I1-R5; dependency on existing Backlog Item Stories                | Stories for I2-R1–I2-R5; dependency on Done state from Increment 1              |
+| Dev             | Implement Product, Sprint, Backlog Item Aggregates                                     | Implement Task entity within Backlog Item Aggregate                                 | Implement Release Aggregate                                                     |
+| QA              | Validate state machine transitions; Sprint scheduling rules; Fibonacci constraint      | Validate Task state transitions; remaining hours constraint; recommendation trigger | Validate Release eligibility rules; single-release constraint; state transition |
