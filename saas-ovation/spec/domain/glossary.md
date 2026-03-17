@@ -12,6 +12,8 @@
 
 **Backlog Item Completion** - The domain action where a Team Member marks a Backlog Item as Done.
 
+**Backlog Item Completion Recommendation** - The domain action where the system recommends Backlog Item completion when all child Tasks are Done.
+
 **Backlog Item Scheduled** - Domain Event emitted when a Product Owner schedules a Backlog Item into a Sprint.
 
 **Backlog Item Scheduling** - The domain action where a Product Owner assigns a Backlog Item to a Sprint and the item state becomes Scheduled.
@@ -19,6 +21,12 @@
 **Backlog Item State** - Lifecycle classification of a Backlog Item: Planned, Scheduled, Committed, Done, or Removed.
 
 **Backlog Item Added** - Domain Event emitted when a Product Owner adds a Backlog Item to a Product.
+
+**Backlog Item Completion Recommended** - Domain Event emitted when all Tasks under a Backlog Item are Done and the system recommends marking the Backlog Item as Done.
+
+**Backlog Item Committed** - Domain Event emitted when a Team Member commits to a Backlog Item.
+
+**Backlog Item Marked Done** - Domain Event emitted when a Team Member marks a Backlog Item as Done.
 
 **Priority** - Relative ordering value used by the Product Owner to rank Backlog Items.
 
@@ -36,6 +44,26 @@
 
 **Sprint Created** - Domain Event emitted when a Product Owner creates a Sprint.
 
+**Task** - A Backlog Item-owned unit of executable work with name, description, estimate, remaining hours, optional assignee, and lifecycle state.
+
+**Task Added** - Domain Event emitted when a Team Member adds a Task to a Backlog Item.
+
+**Task Addition** - The domain action where a Team Member adds a Task under a Backlog Item.
+
+**Task Assigned** - Domain Event emitted when a Team Member voluntarily assigns a Task to a Team Member.
+
+**Task Assignment** - The domain action where a Team Member voluntarily assigns a Task to a specific Team Member.
+
+**Task Marked Done** - Domain Event emitted when a Task transitions to Done after remaining hours reaches zero.
+
+**Task Completion** - The domain action where a Team Member marks a Task as Done once remaining hours reaches zero.
+
+**Task Remaining Hours Updated** - Domain Event emitted when a Team Member updates Task remaining hours.
+
+**Task Remaining Hours Update** - The domain action where a Team Member updates remaining hours on a Task.
+
+**Task State** - Lifecycle classification of a Task: Not Started, In Progress, or Done.
+
 **Story Points** - Fibonacci-constrained estimation value allowed for Backlog Items: 1, 2, 3, 5, 8, 13, 20.
 
 **Team Member** - Role that commits to and completes Backlog Items under a Tenant.
@@ -49,6 +77,8 @@
 **Tenant Access Context** - Bounded Context that owns Tenant membership and Team Member access verification rules.
 
 **Tenant Membership** - Role relationship asserting that a Team Member is registered under a specific Tenant and therefore allowed to interact with that Tenant's resources.
+
+**Remaining Hours** - Non-negative work hours left to complete a Task.
 
 ---
 

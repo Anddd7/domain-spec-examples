@@ -14,7 +14,10 @@ Owned concepts:
 - Product
 - Product Backlog
 - Backlog Item
+- Task
 - Backlog Item State
+- Task State
+- Remaining Hours
 - Story Points
 - Priority
 - Sprint
@@ -29,6 +32,11 @@ Owned events:
 - Backlog Item Scheduled
 - Backlog Item Committed
 - Backlog Item Marked Done
+- Task Added
+- Task Remaining Hours Updated
+- Task Assigned
+- Task Marked Done
+- Backlog Item Completion Recommended
 
 ### Tenant Access Context
 
