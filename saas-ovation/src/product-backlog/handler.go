@@ -15,6 +15,12 @@ var fibonacciPoints = map[int]struct{}{
 	1: {}, 2: {}, 3: {}, 5: {}, 8: {}, 13: {}, 20: {},
 }
 
+const (
+	taskStateNotStarted = "Not Started"
+	taskStateInProgress = "In Progress"
+	taskStateDone       = "Done"
+)
+
 type Handler struct {
 	repo  *BacklogRepository
 	authz Authorizer
@@ -76,6 +82,16 @@ func (h *Handler) productsSubroutes(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case len(parts) == 2 && parts[1] == "backlog-items":
 		h.addBacklogItem(w, r, productID)
+	case len(parts) == 4 && parts[1] == "backlog-items" && parts[3] == "tasks":
+		h.addTask(w, r, productID, parts[2])
+	case len(parts) == 6 && parts[1] == "backlog-items" && parts[3] == "tasks" && parts[5] == "remaining-hours":
+		h.updateTaskRemainingHours(w, r, productID, parts[2], parts[4])
+	case len(parts) == 6 && parts[1] == "backlog-items" && parts[3] == "tasks" && parts[5] == "assign":
+		h.assignTask(w, r, productID, parts[2], parts[4])
+	case len(parts) == 6 && parts[1] == "backlog-items" && parts[3] == "tasks" && parts[5] == "start":
+		h.startTask(w, r, productID, parts[2], parts[4])
+	case len(parts) == 6 && parts[1] == "backlog-items" && parts[3] == "tasks" && parts[5] == "done":
+		h.markTaskDone(w, r, productID, parts[2], parts[4])
 	case len(parts) == 2 && parts[1] == "sprints":
 		h.createSprint(w, r, productID)
 	case len(parts) == 6 && parts[1] == "sprints" && parts[3] == "backlog-items" && parts[5] == "schedule":
@@ -294,6 +310,221 @@ func (h *Handler) markBacklogItemDone(w http.ResponseWriter, r *http.Request, pr
 	})
 }
 
+func (h *Handler) addTask(w http.ResponseWriter, r *http.Request, productID, backlogItemID string) {
+	type reqBody struct {
+		TenantID       string `json:"tenantId"`
+		ActorID        string `json:"actorId"`
+		Name           string `json:"name"`
+		Description    string `json:"description"`
+		EstimatedHours int    `json:"estimatedHours"`
+	}
+	var req reqBody
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.TenantID == "" || req.ActorID == "" || req.Name == "" || req.Description == "" {
+		writeError(w, http.StatusBadRequest, "invalid-request", "tenantId, actorId, name, description are required")
+		return
+	}
+	if req.EstimatedHours < 0 {
+		writeError(w, http.StatusBadRequest, "invalid-request", "estimatedHours cannot be negative")
+		return
+	}
+
+	if !h.authorizeAction(w, r, req.TenantID, req.ActorID, "task-add") {
+		return
+	}
+
+	if _, ok := h.loadBacklogItemForTaskOperation(w, productID, backlogItemID); !ok {
+		return
+	}
+
+	task := Task{
+		TaskID:         newID("tsk"),
+		BacklogItemID:  backlogItemID,
+		Name:           req.Name,
+		Description:    req.Description,
+		EstimatedHours: req.EstimatedHours,
+		RemainingHours: req.EstimatedHours,
+		State:          taskStateNotStarted,
+	}
+	if err := h.repo.PutTask(task); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to save task")
+		return
+	}
+
+	recommend, ok := h.shouldRecommendBacklogDone(w, backlogItemID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, taskResponse(task, recommend))
+}
+
+func (h *Handler) updateTaskRemainingHours(w http.ResponseWriter, r *http.Request, productID, backlogItemID, taskID string) {
+	type reqBody struct {
+		TenantID       string `json:"tenantId"`
+		ActorID        string `json:"actorId"`
+		RemainingHours int    `json:"remainingHours"`
+	}
+	var req reqBody
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.TenantID == "" || req.ActorID == "" {
+		writeError(w, http.StatusBadRequest, "invalid-request", "tenantId and actorId are required")
+		return
+	}
+	if req.RemainingHours < 0 {
+		writeError(w, http.StatusBadRequest, "invalid-request", "remainingHours cannot be negative")
+		return
+	}
+
+	if !h.authorizeAction(w, r, req.TenantID, req.ActorID, "task-update-hours") {
+		return
+	}
+
+	task, ok := h.loadTaskForOperation(w, productID, backlogItemID, taskID)
+	if !ok {
+		return
+	}
+
+	task.RemainingHours = req.RemainingHours
+	if task.State == taskStateDone && task.RemainingHours > 0 {
+		task.State = taskStateInProgress
+	}
+	if err := h.repo.PutTask(task); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to save task")
+		return
+	}
+
+	recommend, ok := h.shouldRecommendBacklogDone(w, backlogItemID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, taskResponse(task, recommend))
+}
+
+func (h *Handler) assignTask(w http.ResponseWriter, r *http.Request, productID, backlogItemID, taskID string) {
+	type reqBody struct {
+		TenantID   string `json:"tenantId"`
+		ActorID    string `json:"actorId"`
+		AssigneeID string `json:"assigneeId"`
+	}
+	var req reqBody
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.TenantID == "" || req.ActorID == "" || req.AssigneeID == "" {
+		writeError(w, http.StatusBadRequest, "invalid-request", "tenantId, actorId, assigneeId are required")
+		return
+	}
+
+	if !h.authorizeAction(w, r, req.TenantID, req.ActorID, "task-assign") {
+		return
+	}
+
+	task, ok := h.loadTaskForOperation(w, productID, backlogItemID, taskID)
+	if !ok {
+		return
+	}
+
+	task.AssigneeID = req.AssigneeID
+	if err := h.repo.PutTask(task); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to save task")
+		return
+	}
+
+	recommend, ok := h.shouldRecommendBacklogDone(w, backlogItemID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, taskResponse(task, recommend))
+}
+
+func (h *Handler) startTask(w http.ResponseWriter, r *http.Request, productID, backlogItemID, taskID string) {
+	type reqBody struct {
+		TenantID string `json:"tenantId"`
+		ActorID  string `json:"actorId"`
+	}
+	var req reqBody
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.TenantID == "" || req.ActorID == "" {
+		writeError(w, http.StatusBadRequest, "invalid-request", "tenantId and actorId are required")
+		return
+	}
+
+	if !h.authorizeAction(w, r, req.TenantID, req.ActorID, "task-start") {
+		return
+	}
+
+	task, ok := h.loadTaskForOperation(w, productID, backlogItemID, taskID)
+	if !ok {
+		return
+	}
+	if task.State != taskStateNotStarted {
+		writeError(w, http.StatusBadRequest, "invalid-transition", "task must be Not Started")
+		return
+	}
+
+	task.State = taskStateInProgress
+	if err := h.repo.PutTask(task); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to save task")
+		return
+	}
+
+	recommend, ok := h.shouldRecommendBacklogDone(w, backlogItemID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, taskResponse(task, recommend))
+}
+
+func (h *Handler) markTaskDone(w http.ResponseWriter, r *http.Request, productID, backlogItemID, taskID string) {
+	type reqBody struct {
+		TenantID string `json:"tenantId"`
+		ActorID  string `json:"actorId"`
+	}
+	var req reqBody
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.TenantID == "" || req.ActorID == "" {
+		writeError(w, http.StatusBadRequest, "invalid-request", "tenantId and actorId are required")
+		return
+	}
+
+	if !h.authorizeAction(w, r, req.TenantID, req.ActorID, "task-done") {
+		return
+	}
+
+	task, ok := h.loadTaskForOperation(w, productID, backlogItemID, taskID)
+	if !ok {
+		return
+	}
+	if task.State != taskStateInProgress {
+		writeError(w, http.StatusBadRequest, "invalid-transition", "task must be In Progress")
+		return
+	}
+	if task.RemainingHours != 0 {
+		writeError(w, http.StatusBadRequest, "invalid-transition", "task can be marked Done only when remainingHours is zero")
+		return
+	}
+
+	task.State = taskStateDone
+	if err := h.repo.PutTask(task); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to save task")
+		return
+	}
+
+	recommend, ok := h.shouldRecommendBacklogDone(w, backlogItemID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, taskResponse(task, recommend))
+}
+
 func (h *Handler) verifyProtectedAction(w http.ResponseWriter, r *http.Request, action string) bool {
 	type reqBody struct {
 		TenantID string `json:"tenantId"`
@@ -308,10 +539,19 @@ func (h *Handler) verifyProtectedAction(w http.ResponseWriter, r *http.Request, 
 		return false
 	}
 
+	return h.authorizeAction(w, r, req.TenantID, req.ActorID, action)
+}
+
+func (h *Handler) authorizeAction(w http.ResponseWriter, r *http.Request, tenantID, actorID, action string) bool {
+	if tenantID == "" || actorID == "" {
+		writeError(w, http.StatusBadRequest, "invalid-request", "tenantId and actorId are required")
+		return false
+	}
+
 	result, err := h.authz.Verify(r.Context(), VerifyRequest{
-		TenantID:     req.TenantID,
-		ActorID:      req.ActorID,
-		ResourceType: "backlog-item",
+		TenantID:     tenantID,
+		ActorID:      actorID,
+		ResourceType: "task",
 		Action:       action,
 	})
 	if err != nil {
@@ -323,6 +563,79 @@ func (h *Handler) verifyProtectedAction(w http.ResponseWriter, r *http.Request, 
 		return false
 	}
 	return true
+}
+
+func (h *Handler) loadBacklogItemForTaskOperation(w http.ResponseWriter, productID, backlogItemID string) (BacklogItem, bool) {
+	item, ok, err := h.repo.GetItem(backlogItemID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to load item")
+		return BacklogItem{}, false
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "not-found", "backlog item not found")
+		return BacklogItem{}, false
+	}
+	if item.ProductID != productID {
+		writeError(w, http.StatusBadRequest, "invalid-transition", "backlog item must belong to requested product")
+		return BacklogItem{}, false
+	}
+	return item, true
+}
+
+func (h *Handler) loadTaskForOperation(w http.ResponseWriter, productID, backlogItemID, taskID string) (Task, bool) {
+	if _, ok := h.loadBacklogItemForTaskOperation(w, productID, backlogItemID); !ok {
+		return Task{}, false
+	}
+	task, ok, err := h.repo.GetTask(taskID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to load task")
+		return Task{}, false
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "not-found", "task not found")
+		return Task{}, false
+	}
+	if task.BacklogItemID != backlogItemID {
+		writeError(w, http.StatusBadRequest, "invalid-transition", "task does not belong to referenced backlog item")
+		return Task{}, false
+	}
+	return task, true
+}
+
+func (h *Handler) shouldRecommendBacklogDone(w http.ResponseWriter, backlogItemID string) (bool, bool) {
+	tasks, err := h.repo.ListTasksByBacklogItem(backlogItemID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal-error", "unable to load tasks")
+		return false, false
+	}
+	if len(tasks) == 0 {
+		return false, true
+	}
+	for _, task := range tasks {
+		if task.State != taskStateDone {
+			return false, true
+		}
+	}
+	return true, true
+}
+
+func taskResponse(task Task, recommend bool) map[string]any {
+	response := map[string]any{
+		"taskId":         task.TaskID,
+		"backlogItemId":  task.BacklogItemID,
+		"name":           task.Name,
+		"description":    task.Description,
+		"estimatedHours": task.EstimatedHours,
+		"remainingHours": task.RemainingHours,
+		"state":          task.State,
+	}
+	if task.AssigneeID != "" {
+		response["assigneeId"] = task.AssigneeID
+	}
+	if recommend {
+		response["completionRecommendation"] = "mark-backlog-item-done"
+	}
+	return response
 }
 
 func (h *Handler) loadEntitiesForTransition(w http.ResponseWriter, itemID, sprintID string) (BacklogItem, Sprint, bool) {

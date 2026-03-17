@@ -27,3 +27,14 @@ type Sprint struct {
 	StartDate time.Time `json:"startDate"`
 	EndDate   time.Time `json:"endDate"`
 }
+
+type Task struct {
+	TaskID         string `json:"taskId"`
+	BacklogItemID  string `json:"backlogItemId"`
+	Name           string `json:"name"`
+	Description    string `json:"description"`
+	EstimatedHours int    `json:"estimatedHours"`
+	RemainingHours int    `json:"remainingHours"`
+	State          string `json:"state"`
+	AssigneeID     string `json:"assigneeId,omitempty"`
+}

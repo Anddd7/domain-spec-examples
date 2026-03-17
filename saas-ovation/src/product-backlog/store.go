@@ -13,6 +13,7 @@ var (
 	productsBucket = []byte("products")
 	itemsBucket    = []byte("backlog_items")
 	sprintsBucket  = []byte("sprints")
+	tasksBucket    = []byte("tasks")
 )
 
 type BacklogRepository struct {
@@ -28,7 +29,7 @@ func NewBacklogRepository(path string) (*BacklogRepository, error) {
 		return nil, fmt.Errorf("open db: %w", err)
 	}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, bucket := range [][]byte{productsBucket, itemsBucket, sprintsBucket} {
+		for _, bucket := range [][]byte{productsBucket, itemsBucket, sprintsBucket, tasksBucket} {
 			if _, createErr := tx.CreateBucketIfNotExists(bucket); createErr != nil {
 				return createErr
 			}
@@ -72,6 +73,37 @@ func (r *BacklogRepository) GetSprint(id string) (Sprint, bool, error) {
 	var s Sprint
 	ok, err := getJSON(r.db, sprintsBucket, id, &s)
 	return s, ok, err
+}
+
+func (r *BacklogRepository) PutTask(task Task) error {
+	return putJSON(r.db, tasksBucket, task.TaskID, task)
+}
+
+func (r *BacklogRepository) GetTask(id string) (Task, bool, error) {
+	var task Task
+	ok, err := getJSON(r.db, tasksBucket, id, &task)
+	return task, ok, err
+}
+
+func (r *BacklogRepository) ListTasksByBacklogItem(backlogItemID string) ([]Task, error) {
+	tasks := make([]Task, 0)
+	err := r.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(tasksBucket)
+		return bucket.ForEach(func(_, value []byte) error {
+			var task Task
+			if err := json.Unmarshal(value, &task); err != nil {
+				return err
+			}
+			if task.BacklogItemID == backlogItemID {
+				tasks = append(tasks, task)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tasks, nil
 }
 
 func putJSON(db *bolt.DB, bucket []byte, key string, value any) error {
