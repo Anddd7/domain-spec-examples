@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"projectovation/product-backlog-management/internal/api"
+	"projectovation/product-backlog-management/internal/backlog"
 	"projectovation/product-backlog-management/internal/persistence/sqlite"
 	"projectovation/product-backlog-management/internal/product"
 )
@@ -28,7 +29,8 @@ func main() {
 	}
 
 	service := product.NewService(repository, time.Now, nil)
-	handler := api.NewHandler(service)
+	backlogService := backlog.NewService(repository, time.Now, nil)
+	handler := api.NewHandler(service, backlogService)
 	mux := http.NewServeMux()
 	handler.Register(mux)
 

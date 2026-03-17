@@ -1,5 +1,26 @@
 const http = require("node:http");
 
+const BACKLOG_ITEMS_PATH = /^\/products\/[^/]+\/backlog-items$/;
+const SPRINTS_PATH = /^\/products\/[^/]+\/sprints$/;
+const SCHEDULE_PATH = /^\/products\/[^/]+\/backlog-items\/[^/]+\/schedule$/;
+const COMMIT_PATH =
+  /^\/products\/[^/]+\/sprints\/[^/]+\/backlog-items\/[^/]+\/commit$/;
+const COMPLETE_PATH = /^\/products\/[^/]+\/backlog-items\/[^/]+\/complete$/;
+
+function isProxyablePostPath(pathname) {
+  if (pathname === "/products") {
+    return true;
+  }
+
+  return (
+    BACKLOG_ITEMS_PATH.test(pathname) ||
+    SPRINTS_PATH.test(pathname) ||
+    SCHEDULE_PATH.test(pathname) ||
+    COMMIT_PATH.test(pathname) ||
+    COMPLETE_PATH.test(pathname)
+  );
+}
+
 function collectRequestBody(request) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -53,7 +74,7 @@ function createGatewayServer(options = {}) {
     "http://127.0.0.1:8080";
 
   return http.createServer(async (request, response) => {
-    if (request.method !== "POST" || request.url !== "/products") {
+    if (request.method !== "POST" || !isProxyablePostPath(request.url)) {
       response.writeHead(404, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: "not_found" }));
       return;

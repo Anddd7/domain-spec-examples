@@ -105,3 +105,78 @@ test("Gateway_forwards_post_products_request_and_response", async () => {
     await close(downstreamServer);
   }
 });
+
+test("Gateway_forwards_post_backlog_items_request_and_response", async () => {
+  const downstreamServer = http.createServer((request, response) => {
+    const chunks = [];
+
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      assert.equal(request.method, "POST");
+      assert.equal(request.url, "/products/prd-1/backlog-items");
+
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          backlogItemId: "bli-1",
+          productId: "prd-1",
+          status: "Planned",
+        }),
+      );
+    });
+  });
+
+  const downstreamAddress = await listen(downstreamServer);
+  const gatewayServer = createGatewayServer({
+    targetBaseUrl: `http://${downstreamAddress.address}:${downstreamAddress.port}`,
+  });
+  const gatewayAddress = await listen(gatewayServer);
+
+  try {
+    const body = Buffer.from(
+      JSON.stringify({
+        tenantId: "tenant-1",
+        summary: "setup repo",
+        storyPoints: 3,
+        priority: 1,
+      }),
+    );
+
+    const response = await new Promise((resolve, reject) => {
+      const request = http.request(
+        {
+          host: gatewayAddress.address,
+          port: gatewayAddress.port,
+          path: "/products/prd-1/backlog-items",
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "content-length": String(body.length),
+          },
+        },
+        (incoming) => {
+          const chunks = [];
+          incoming.on("data", (chunk) => chunks.push(chunk));
+          incoming.on("end", () => {
+            resolve({
+              statusCode: incoming.statusCode,
+              body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+            });
+          });
+        },
+      );
+      request.on("error", reject);
+      request.end(body);
+    });
+
+    assert.equal(response.statusCode, 201);
+    assert.deepEqual(response.body, {
+      backlogItemId: "bli-1",
+      productId: "prd-1",
+      status: "Planned",
+    });
+  } finally {
+    await close(gatewayServer);
+    await close(downstreamServer);
+  }
+});
