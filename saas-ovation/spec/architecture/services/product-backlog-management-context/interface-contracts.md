@@ -89,6 +89,76 @@
 | Error Codes     | 400 invalid-transition; 401 unauthenticated; 403 forbidden; 404 not-found   |
 | SLA             | p95 <= 350 ms                                                               |
 
+### AddTask
+
+| Field           | Content                                                                                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name            | AddTask                                                                                                                                                                    |
+| Direction       | Inbound                                                                                                                                                                    |
+| Protocol        | REST                                                                                                                                                                       |
+| Method          | POST                                                                                                                                                                       |
+| Path            | /products/{productId}/backlog-items/{backlogItemId}/tasks                                                                                                                  |
+| Request Schema  | tenantId:string (required); actorId:string (required); name:string (required); description:string (required); estimatedHours:int (required)                                |
+| Response Schema | taskId:string; backlogItemId:string; name:string; description:string; estimatedHours:int; remainingHours:int; state:string (Not Started); completionRecommendation?:string |
+| Error Codes     | 400 invalid-request; 401 unauthenticated; 403 forbidden; 404 not-found                                                                                                     |
+| SLA             | p95 <= 350 ms                                                                                                                                                              |
+
+### UpdateTaskRemainingHours
+
+| Field           | Content                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| Name            | UpdateTaskRemainingHours                                                                                |
+| Direction       | Inbound                                                                                                 |
+| Protocol        | REST                                                                                                    |
+| Method          | POST                                                                                                    |
+| Path            | /products/{productId}/backlog-items/{backlogItemId}/tasks/{taskId}/remaining-hours                      |
+| Request Schema  | tenantId:string (required); actorId:string (required); remainingHours:int (required, non-negative)      |
+| Response Schema | taskId:string; backlogItemId:string; remainingHours:int; state:string; completionRecommendation?:string |
+| Error Codes     | 400 invalid-request; 401 unauthenticated; 403 forbidden; 404 not-found                                  |
+| SLA             | p95 <= 350 ms                                                                                           |
+
+### AssignTask
+
+| Field           | Content                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| Name            | AssignTask                                                                                             |
+| Direction       | Inbound                                                                                                |
+| Protocol        | REST                                                                                                   |
+| Method          | POST                                                                                                   |
+| Path            | /products/{productId}/backlog-items/{backlogItemId}/tasks/{taskId}/assign                              |
+| Request Schema  | tenantId:string (required); actorId:string (required); assigneeId:string (required)                    |
+| Response Schema | taskId:string; backlogItemId:string; assigneeId:string; state:string; completionRecommendation?:string |
+| Error Codes     | 400 invalid-request; 401 unauthenticated; 403 forbidden; 404 not-found                                 |
+| SLA             | p95 <= 350 ms                                                                                          |
+
+### StartTask
+
+| Field           | Content                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| Name            | StartTask                                                                                         |
+| Direction       | Inbound                                                                                           |
+| Protocol        | REST                                                                                              |
+| Method          | POST                                                                                              |
+| Path            | /products/{productId}/backlog-items/{backlogItemId}/tasks/{taskId}/start                          |
+| Request Schema  | tenantId:string (required); actorId:string (required)                                             |
+| Response Schema | taskId:string; backlogItemId:string; state:string (In Progress); completionRecommendation?:string |
+| Error Codes     | 400 invalid-transition; 401 unauthenticated; 403 forbidden; 404 not-found                         |
+| SLA             | p95 <= 350 ms                                                                                     |
+
+### MarkTaskDone
+
+| Field           | Content                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| Name            | MarkTaskDone                                                                               |
+| Direction       | Inbound                                                                                    |
+| Protocol        | REST                                                                                       |
+| Method          | POST                                                                                       |
+| Path            | /products/{productId}/backlog-items/{backlogItemId}/tasks/{taskId}/done                    |
+| Request Schema  | tenantId:string (required); actorId:string (required)                                      |
+| Response Schema | taskId:string; backlogItemId:string; state:string (Done); completionRecommendation?:string |
+| Error Codes     | 400 invalid-transition; 401 unauthenticated; 403 forbidden; 404 not-found                  |
+| SLA             | p95 <= 350 ms                                                                              |
+
 ## Outbound Interfaces
 
 ### VerifyTeamMemberAccess

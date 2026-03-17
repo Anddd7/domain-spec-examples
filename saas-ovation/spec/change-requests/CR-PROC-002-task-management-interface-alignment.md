@@ -3,7 +3,7 @@
 **Type:** architecture-constraint
 **From Layer:** process
 **To Layer:** architecture
-**Status:** Open
+**Status:** Closed
 **Date:** 2026-03-17
 
 ## Trigger
@@ -37,3 +37,12 @@ Existing architecture intentionally optimized for initial release scope (Product
 ## Recommendation
 
 Adopt option 1. Explicit interface and component updates keep architecture-process-dev traceability intact and reduce downstream contract churn.
+
+## Resolution
+
+Implemented option 1 via architecture updates:
+
+- spec/architecture/services/product-backlog-management-context/component-diagram.md
+- spec/architecture/services/product-backlog-management-context/interface-contracts.md
+- spec/architecture/system/communication-map.md
+- spec/architecture/system/service-decomposition.md
